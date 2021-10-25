@@ -1270,7 +1270,7 @@ public class JexlArithmetic {
         } else if (val instanceof AtomicBoolean) {
             return ((AtomicBoolean) val).get() ? 1L : 0L;
         } else if (val instanceof Character) {
-            return ((Character) val);
+            return Character.getNumericValue((Character) val);
         }
 
         throw new ArithmeticException("Long coercion: "
@@ -1315,7 +1315,7 @@ public class JexlArithmetic {
                 return new BigInteger(string);
             }
         } else if (val instanceof Character) {
-            int i = ((Character) val);
+            int i = Character.getNumericValue((Character) val);
             return BigInteger.valueOf(i);
         }
 
@@ -1357,7 +1357,7 @@ public class JexlArithmetic {
             }
             return roundBigDecimal(new BigDecimal(string, getMathContext()));
         } else if (val instanceof Character) {
-            int i = ((Character) val);
+            int i = Character.getNumericValue((Character) val);
             return new BigDecimal(i);
         }
         throw new ArithmeticException("BigDecimal coercion: "
@@ -1396,7 +1396,7 @@ public class JexlArithmetic {
                 return Double.parseDouble(string);
             }
         } else if (val instanceof Character) {
-            int i = ((Character) val);
+            int i = Character.getNumericValue((Character) val);
             return i;
         }
         throw new ArithmeticException("Double coercion: "
