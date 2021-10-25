@@ -16,7 +16,7 @@
  */
 package org.apache.commons.jexl3.internal.introspection;
 
-import org.apache.commons.logging.Log;
+import org.apache.commons.jexl3.JexlLog;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -91,7 +91,7 @@ final class ClassMap {
      * @param log    the logger.
      */
     @SuppressWarnings("LeakingThisInConstructor")
-    ClassMap(Class<?> aClass, Permissions permissions, Log log) {
+    ClassMap(Class<?> aClass, Permissions permissions, JexlLog log) {
         // eagerly cache methods
         create(this, permissions, aClass, log);
         // eagerly cache public fields
@@ -199,9 +199,9 @@ final class ClassMap {
      * @param cache          the ClassMap instance we create
      * @param permissions    the permissions to apply during introspection
      * @param classToReflect the class to cache
-     * @param log            the Log
+     * @param log the JexlLog
      */
-    private static void create(ClassMap cache, Permissions permissions, Class<?> classToReflect, Log log) {
+    private static void create(ClassMap cache, Permissions permissions, Class<?> classToReflect, JexlLog log) {
         //
         // Build a list of all elements in the class hierarchy. This one is bottom-first (i.e. we start
         // with the actual declaring class and its interfaces and then move up (superclass etc.) until we
@@ -257,9 +257,9 @@ final class ClassMap {
      * @param cache the cache to fill
      * @param permissions the permissions to apply during introspection
      * @param iface the interface to populate the cache from
-     * @param log   the Log
+     * @param log the JexlLog
      */
-    private static void populateWithInterface(ClassMap cache, Permissions permissions, Class<?> iface, Log log) {
+    private static void populateWithInterface(ClassMap cache, Permissions permissions, Class<?> iface, JexlLog log) {
         if (Modifier.isPublic(iface.getModifiers())) {
             populateWithClass(cache, permissions, iface, log);
             Class<?>[] supers = iface.getInterfaces();
@@ -274,9 +274,9 @@ final class ClassMap {
      * @param cache the cache to fill
      * @param permissions the permissions to apply during introspection
      * @param clazz the class to populate the cache from
-     * @param log   the Log
+     * @param log the JexlLog
      */
-    private static void populateWithClass(ClassMap cache, Permissions permissions, Class<?> clazz, Log log) {
+    private static void populateWithClass(ClassMap cache, Permissions permissions, Class<?> clazz, JexlLog log) {
         try {
             Method[] methods = clazz.getDeclaredMethods();
             for (int i = 0; i < methods.length; i++) {

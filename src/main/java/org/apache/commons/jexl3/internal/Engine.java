@@ -16,14 +16,8 @@
  */
 package org.apache.commons.jexl3.internal;
 
-import org.apache.commons.jexl3.JexlArithmetic;
-import org.apache.commons.jexl3.JexlBuilder;
-import org.apache.commons.jexl3.JexlContext;
-import org.apache.commons.jexl3.JexlEngine;
-import org.apache.commons.jexl3.JexlException;
-import org.apache.commons.jexl3.JexlFeatures;
-import org.apache.commons.jexl3.JexlInfo;
-import org.apache.commons.jexl3.JexlScript;
+import com.google.j2objc.annotations.WeakOuter;
+import org.apache.commons.jexl3.*;
 import org.apache.commons.jexl3.internal.introspection.SandboxUberspect;
 import org.apache.commons.jexl3.internal.introspection.Uberspect;
 import org.apache.commons.jexl3.introspection.JexlMethod;
@@ -49,34 +43,17 @@ import java.util.Set;
 import java.nio.charset.Charset;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-import org.apache.commons.logging.Log;
-import org.apache.commons.logging.LogFactory;
-
 /**
  * A JexlEngine implementation.
+ *
  * @since 2.0
  */
 public class Engine extends JexlEngine {
-    /**
-     * Gets the default instance of Uberspect.
-     * <p>This is lazily initialized to avoid building a default instance if there
-     * is no use for it. The main reason for not using the default Uberspect instance is to
-     * be able to use a (low level) introspector created with a given logger
-     * instead of the default one.</p>
-     * <p>Implemented as on demand holder idiom.</p>
-     */
-    private static final class UberspectHolder {
-        /** The default uberspector that handles all introspection patterns. */
-        private static final Uberspect UBERSPECT =
-                new Uberspect(LogFactory.getLog(JexlEngine.class), JexlUberspect.JEXL_STRATEGY);
 
-        /** Non-instantiable. */
-        private UberspectHolder() {}
-    }
     /**
-     * The Log to which all JexlEngine messages will be logged.
+     * The JexlLog to which all JexlEngine messages will be logged.
      */
-    protected final Log logger;
+    protected final JexlLog logger;
     /**
      * The JexlUberspect instance.
      */
@@ -151,6 +128,7 @@ public class Engine extends JexlEngine {
 
     /**
      * Creates a JEXL engine using the provided {@link JexlBuilder}.
+     *
      * @param conf the builder
      */
     public Engine(JexlBuilder conf) {
@@ -171,7 +149,7 @@ public class Engine extends JexlEngine {
         } else {
             this.uberspect = new SandboxUberspect(uber, sandbox);
         }
-        this.logger = conf.logger() == null ? LogFactory.getLog(JexlEngine.class) : conf.logger();
+        this.logger = conf.logger() == null ? new JexlEmptyLogger() : conf.logger();
         this.arithmetic = conf.arithmetic() == null ? new JexlArithmetic(this.strict) : conf.arithmetic();
         this.functions = conf.namespaces() == null ? Collections.<String, Object>emptyMap() : conf.namespaces();
         // parsing & features:
@@ -193,14 +171,14 @@ public class Engine extends JexlEngine {
      * is no use for it. The main reason for not using the default Uberspect instance is to
      * be able to use a (low level) introspector created with a given logger
      * instead of the default one.</p>
-     * @param logger the logger to use for the underlying Uberspect
+     *
+     * @param logger   the logger to use for the underlying Uberspect
      * @param strategy the property resolver strategy
      * @return Uberspect the default uberspector instance.
      */
-    public static Uberspect getUberspect(Log logger, JexlUberspect.ResolverStrategy strategy) {
-        if ((logger == null || logger.equals(LogFactory.getLog(JexlEngine.class)))
-            && (strategy == null || strategy == JexlUberspect.JEXL_STRATEGY)) {
-            return UberspectHolder.UBERSPECT;
+    public static Uberspect getUberspect(JexlLog logger, JexlUberspect.ResolverStrategy strategy) {
+        if (logger == null) {
+            return new Uberspect(new JexlEmptyLogger(), strategy);
         }
         return new Uberspect(logger, strategy);
     }
@@ -259,6 +237,7 @@ public class Engine extends JexlEngine {
 
     /**
      * Creates an interpreter.
+     *
      * @param context a JexlContext; if null, the empty context is used instead.
      * @param frame   the interpreter frame
      * @return an Interpreter
@@ -398,6 +377,7 @@ public class Engine extends JexlEngine {
     /**
      * Creates a new instance of an object using the most appropriate constructor
      * based on the arguments.
+     *
      * @param clazz the class to instantiate
      * @param args  the constructor arguments
      * @return the created object instance or null on failure when silent
@@ -457,9 +437,10 @@ public class Engine extends JexlEngine {
      * Gets the list of variables accessed by a script.
      * <p>This method will visit all nodes of a script and extract all variables whether they
      * are written in 'dot' or 'bracketed' notation. (a.b is equivalent to a['b']).</p>
+     *
      * @param script the script
      * @return the set of variables, each as a list of strings (ant-ish variables use more than 1 string)
-     *         or the empty set if no variables are used
+     * or the empty set if no variables are used
      */
     protected Set<List<String>> getVariables(ASTJexlScript script) {
         VarCollector collector = new VarCollector();
@@ -486,6 +467,7 @@ public class Engine extends JexlEngine {
 
         /**
          * Starts/stops a variable collect.
+         *
          * @param node starts if not null, stop if null
          */
         public void collect(JexlNode node) {
@@ -505,6 +487,7 @@ public class Engine extends JexlEngine {
 
         /**
          * Adds a 'segment' to the variable being collected.
+         *
          * @param name the name
          */
         public void add(String name) {
@@ -512,7 +495,7 @@ public class Engine extends JexlEngine {
         }
 
         /**
-         *@return the collected variables
+         * @return the collected variables
          */
         public Set<List<String>> collected() {
             return refs;
@@ -521,8 +504,9 @@ public class Engine extends JexlEngine {
 
     /**
      * Fills up the list of variables accessed by a node.
-     * @param script the owning script
-     * @param node the node
+     *
+     * @param script    the owning script
+     * @param node      the node
      * @param collector the variable collector
      */
     protected void getVariables(final ASTJexlScript script, JexlNode node, VarCollector collector) {
@@ -580,6 +564,7 @@ public class Engine extends JexlEngine {
 
     /**
      * Gets the array of parameters from a script.
+     *
      * @param script the script
      * @return the parameters which may be empty (but not null) if no parameters were defined
      * @since 3.0
@@ -590,6 +575,7 @@ public class Engine extends JexlEngine {
 
     /**
      * Gets the array of local variable from a script.
+     *
      * @param script the script
      * @return the local variables array which may be empty (but not null) if no local variables were defined
      * @since 3.0
@@ -659,6 +645,7 @@ public class Engine extends JexlEngine {
 
     /**
      * Trims the source from front and ending spaces.
+     *
      * @param str expression to clean
      * @return trimmed expression ending in a semi-colon
      */
@@ -684,6 +671,7 @@ public class Engine extends JexlEngine {
 
     /**
      * Gets and/or creates a default template engine.
+     *
      * @return a template engine
      */
     protected TemplateEngine jxlt() {
