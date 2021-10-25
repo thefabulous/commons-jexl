@@ -1230,7 +1230,7 @@ public class JexlArithmetic {
         } else if (val instanceof AtomicBoolean) {
             return ((AtomicBoolean) val).get() ? 1 : 0;
         } else if (val instanceof Character) {
-            return ((Character) val);
+            return Character.getNumericValue((Character) val);
         }
 
         throw new ArithmeticException("Integer coercion: "
