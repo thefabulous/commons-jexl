@@ -21,6 +21,7 @@ import java.util.Map;
 import org.apache.commons.jexl3.introspection.JexlMethod;
 import org.apache.commons.jexl3.junit.Asserter;
 import java.util.Arrays;
+import java.util.Date;
 import org.junit.Assert;
 import org.junit.Before;
 import org.junit.Test;
@@ -191,6 +192,25 @@ public class MethodTest extends JexlTestCase {
         public static Class<?> NPEIfNull(Object x) {
             return x.getClass();
         }
+
+        public Object over(String f, int i) {
+            return f + " + " + i;
+        }
+
+        public Object over(String f, Date g) {
+            return f + " + " + g;
+        }
+
+        public Object over(String f, String g) {
+            return f + " + " + g;
+        }
+    }
+
+    public static class FunctorOver extends Functor {
+
+        public Object over(Object f, Object g) {
+            return f + " + " + g;
+        }
     }
 
     @Test
@@ -209,6 +229,31 @@ public class MethodTest extends JexlTestCase {
             Assert.fail("method should have thrown!");
         } catch (Exception xj0) {
             // ignore
+        }
+
+        Object result;
+        try {
+            result = JEXL.invokeMethod(func, "over", "foo", 42);
+            Assert.assertEquals("foo + 42", result);
+        } catch (Exception xj0) {
+            // ignore
+            result = xj0;
+        }
+
+        try {
+            result = JEXL.invokeMethod(func, "over", null, null);
+            Assert.fail("method should have thrown!");
+        } catch (Exception xj0) {
+            // ignore
+            result = xj0;
+        }
+
+        func = new FunctorOver();
+        try {
+            result = JEXL.invokeMethod(func, "over", null, null);
+            Assert.assertEquals("null + null", result);
+        } catch (Exception xj0) {
+            Assert.fail("method should not have thrown!");
         }
     }
 
@@ -513,7 +558,7 @@ public class MethodTest extends JexlTestCase {
         final JexlArithmetic ja = JEXL.getArithmetic();
         JexlMethod mplus = new JexlMethod() {
             @Override
-            public Object invoke(Object obj, Object[] params) throws Exception {
+            public Object invoke(Object obj, Object ... params) throws Exception {
                 if (obj instanceof Map<?, ?>) {
                     return ja.add(params[0], params[1]);
                 } else {
@@ -522,7 +567,7 @@ public class MethodTest extends JexlTestCase {
             }
 
             @Override
-            public Object tryInvoke(String name, Object obj, Object[] params) {
+            public Object tryInvoke(String name, Object obj, Object ... params) {
                 try {
                     if ("plus".equals(name)) {
                         return invoke(obj, params);
@@ -579,4 +624,72 @@ public class MethodTest extends JexlTestCase {
         o = bar.execute(context);
         Assert.assertEquals("Wrong choice", "champaign", o);
     }
+
+    public static class ZArithmetic extends JexlArithmetic {
+        public ZArithmetic(boolean astrict) {
+            super(astrict);
+        }
+
+        public int zzzz(int z) {
+            return 38 + z;
+        }
+    }
+
+    public static class ZSpace {
+        public int zzz(int z) {
+            return 39 + z;
+        }
+    }
+
+    public static class ZContext extends MapContext {
+        public ZContext(Map<String,Object> map) {
+            super(map);
+        }
+
+        public int zz(int z) {
+            return 40 + z;
+        }
+
+        public int z(int z) {
+            return 181 + z;
+        }
+    }
+
+    @Test
+    public void testVariousFunctionLocation() throws Exception {
+        // see JEXL-190
+        Map<String, Object> vars = new HashMap<String, Object>();
+        Map<String,Object> funcs = new HashMap<String,Object>();
+        funcs.put(null, new ZSpace());
+        JexlEngine jexl = new JexlBuilder().namespaces(funcs).arithmetic(new ZArithmetic(true)).create();
+
+        JexlContext zjc = new ZContext(vars); // that implements a z(int x) function
+        String z41 = "z(41)";
+        JexlScript callz41 = jexl.createScript(z41);
+        Object onovar = callz41.execute(zjc);
+        Assert.assertEquals(222, onovar);
+
+        // override z() with global var
+        JexlScript z241 = jexl.createScript("(x)->{ return x + 241}");
+        vars.put("z", z241);
+        Object oglobal = callz41.execute(zjc);
+        Assert.assertEquals(282, oglobal);
+        // clear global and execute again
+        vars.remove("z");
+        onovar = callz41.execute(zjc);
+        Assert.assertEquals(222, onovar);
+
+        // override z() with local var
+        String slocal = "var z = (x)->{ return x + 141}; z(1)";
+        JexlScript jlocal = jexl.createScript(slocal);
+        Object olocal = jlocal.execute(zjc);
+        Assert.assertEquals(142, olocal);
+
+        // and now try the context, the null namespace and the arithmetic
+        Assert.assertEquals(42, jexl.createScript("zz(2)").execute(zjc));
+        Assert.assertEquals(42, jexl.createScript("zzz(3)").execute(zjc));
+        Assert.assertEquals(42, jexl.createScript("zzzz(4)").execute(zjc));
+    }
+
+
 }

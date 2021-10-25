@@ -1,6 +1,6 @@
 
                             Apache Commons JEXL
-                                Version 3.0
+                                Version 3.2
                                Release Notes
 
 
@@ -17,6 +17,114 @@ Its goal is to expose scripting features usable by technical operatives or consu
 
 
   http://commons.apache.org/jexl/
+
+
+========================================================================================================================
+Release 3.2
+========================================================================================================================
+
+Version 3.2 is a minor release.
+
+New Features in 3.2:
+====================
+
+* JEXL-248:      Allow range subexpression as an array property assignment identifier
+* JEXL-243:      Allow restricting available features in Script/Expressions
+* JEXL-238:      Restrict getLiteralClass to a Number for NumberLiterals
+* JEXL-237:      Ability to restrict usage of certain names when declaring local variables
+* JEXL-236:      Support CharSequence in size(), empty() and contains() operators
+* JEXL-234:      Extend application of operators startsWith and endsWith from String to CharSequence types
+* JEXL-226:      add ?? operator support
+* JEXL-224:      The ability to overload call() operator in customized JexlArithmetic implementation
+* JEXL-212:      Restrict usage of assignment statements in JexlExpression
+
+Bugs Fixed in 3.2:
+==================
+
+* JEXL-246:      Intermittent ambiguous method invocation when processing assignOverload
+* JEXL-245:      Engine in strict mode fails to fail on unsolvable variables or properties
+* JEXL-244:      Webapp classloader memory leaks
+* JEXL-241:      NPE when script containing string interpolation executed in multiple threads
+* JEXL-240:      Unable to invoke a call operator using antish style variable resolution
+* JEXL-231:      Syntax for accessing List elements is not mentioned in docs
+* JEXL-230:      List literal is not mentioned in docs
+* JEXL-227:      JexlScriptEngineFactory.getEngineVersion() should return actual version
+* JEXL-225:      Incorrect invoking methods with ObjectContext
+
+There are no other changes.
+
+
+========================================================================================================================
+Release 3.1
+========================================================================================================================
+
+Version 3.1 is a minor release.
+
+Compatibility with previous releases
+====================================
+Version 3.1 is binary compatible with 3.0.
+
+However it is not source compatible, this release does break source compatibility by adding methods to existing
+interfaces; these interfaces are however not expected to be implemented by code external to the JEXL project.
+This compatibility break should remain hypothetical. It is nevertheless possible and we are sorry if it causes problems
+to any of you.
+If you encounter this issue, besides continuing using JEXL 3.0, your code likely delegates method calls to JEXL3 objects
+and you shall be able to continue doing so with these new methods.
+
+The three interfaces and methods are:
+
+1 - 'isCancellable()' in interface org.apache.commons.jexl3.JexlEngine$Options
+2 - 'callable(JexlContext)' in interface org.apache.commons.jexl3.JexlExpression
+3 - 'getPragmas()' in interface org.apache.commons.jexl3.JxltEngine$Template
+
+What's new in 3.1:
+==================
+* Annotations syntax (@annotation) and processing capabilities.
+  Annotations in JEXL are 'meta-statements'; they allow to wrap the execution of the JEXL statement in a user provided
+  caller; a typical example would be: ""@synchronized(x) x.someMethod();". Annotations may be declared with zero or more
+  parameters. Annotation processing is implemented by providing a JexlContext.AnnotationProcessor; its processAnnotation
+  method will call the annotated statement encapsulated in a Callable. Annotation arguments are evaluated and passed
+  as arguments to processAnnotation.
+* Better support for script execution options, error handling and cancelling.
+* All operators can be overloaded.
+
+New Features in 3.1:
+====================
+* JEXL-222:     The ability to declare indexed property getter/setter in customized JexlArithmetic implementation
+* JEXL-219:     Blacklist by default in sandbox
+* JEXL-216:     Improve parsing concurrency in multithreaded environment
+* JEXL-211:     Add callable method to JexlExpression interface
+* JEXL-201:     Allow Interpreter to use live values from JexlEngine.Option interface implemented by JexlContext
+* JEXL-198:     JxltEngine Template does not expose pragmas
+* JEXL-197:     Add annotations
+* JEXL-194:     Allow synchronization on iterableValue in foreach statement
+
+Bugs Fixed in 3.1:
+==================
+* JEXL-221:     Sporadic undefined property error caused by NPE at MapGetExecutor.tryInvoke()
+* JEXL-217:     Interpreter.getAttribute() raises exception in non-strict mode when cached property resolver is used
+* JEXL-215:     JexlEngine.createInfo() is redundantly called when debug and caching is enabled leading to sub-optimal performance
+* JEXL-214:     Redundant call of fillInStackTrace() in JexlEngine.createInfo() ?
+* JEXL-213:     rename JexlBuilder.loader(Charset arg) to JexlBuilder.charset(Charset arg)
+* JEXL-210:     The way to cancel script execution with an error
+* JEXL-209:     Unsolvable function/method '<?>.<null>(...)'
+* JEXL-208:     Documentation typos/inconsistencies
+* JEXL-207:     Inconsistent error handling
+* JEXL-206:     testCallableCancel() test hangs sporadically
+* JEXL-205:     testCancelForever() is not terminated properly as 'Fixed'
+* JEXL-204:     Script is not interrupted by a method call throwing Exception
+* JEXL-203:     JexlArithmetic.options() diverts Interpreter to use default implementation of JexlArithmetic instead of custom one
+* JEXL-202:     Detect invalid assignment operator usage with non-assignable l-value during script parsing
+* JEXL-196:     Script execution hangs while calling method with one argument without parameter
+* JEXL-195:     Support for AtomicBoolean in logical expressions
+* JEXL-193:     InterruptedException is swallowed in function call in silent and non-strict mode
+* JEXL-192:     Invalid return type when expected result is null
+* JEXL-191:     Jexl3 unsolvable property exception when using enum
+* JEXL-190:     local function within context is not resolved if function resolver class without namespace is specified
+* JEXL-189:     Possible bug in Interpreter.isCancelled()
+* JEXL-188:     Possible bug in JexlArithmetic.isFloatingPointNumber()
+* JEXL-187:     Jexl Syntax doc does not mention 'continue' and 'break' operators
+* JEXL-186:     Performance regression in arithmetic operations compared to JEXL 2.1
 
 
 ========================================================================================================================

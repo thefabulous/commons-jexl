@@ -27,6 +27,7 @@ import java.io.Reader;
 import java.io.Writer;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -95,7 +96,7 @@ public final class TemplateScript implements JxltEngine.Template {
             info = jxlt.getEngine().createInfo();
         }
         // allow lambda defining params
-        script = jxlt.getEngine().parse(info.at(0, 0), strb.toString(), scope, false, false).script();
+        script = jxlt.getEngine().parse(info.at(0, 0), false, strb.toString(), scope).script();
         scope = script.getScope();
         // create the exprs using the code frame for those appearing after the first block of code
         for (int b = 0; b < blocks.size(); ++b) {
@@ -160,8 +161,7 @@ public final class TemplateScript implements JxltEngine.Template {
     public String asString() {
         StringBuilder strb = new StringBuilder();
         int e = 0;
-        for (int b = 0; b < source.length; ++b) {
-            Block block = source[b];
+        for (Block block : source) {
             if (block.getType() == BlockType.DIRECTIVE) {
                 strb.append(prefix);
             } else {
@@ -207,4 +207,8 @@ public final class TemplateScript implements JxltEngine.Template {
         return script.getParameters();
     }
 
+    @Override
+    public Map<String, Object> getPragmas() {
+        return script.getPragmas();
+    }
 }

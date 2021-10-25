@@ -25,13 +25,15 @@ import java.math.BigInteger;
 import java.math.MathContext;
 import java.util.Collection;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
  * Perform arithmetic, implements JexlOperator methods.
- * 
+ *
  * <p>This is the class to derive to implement new operator behaviors.</p>
- * 
+ *
  * <p>The 5 base arithmetic operators (+, - , *, /, %) follow the same evaluation rules regarding their arguments.</p>
  * <ol>
  *   <li>If both are null, result is 0</li>
@@ -45,9 +47,9 @@ import java.util.regex.Pattern;
  *     </ol>
  *   </li>
  * </ol>
- * 
+ *
  * Note that the only exception thrown by JexlArithmetic is and must be ArithmeticException.
- * 
+ *
  * @see JexlOperator
  * @since 2.0
  */
@@ -82,7 +84,7 @@ public class JexlArithmetic {
 
     /**
      * Creates a JexlArithmetic.
-     * 
+     *
      * @param astrict whether this arithmetic is strict or lenient
      */
     public JexlArithmetic(boolean astrict) {
@@ -91,7 +93,7 @@ public class JexlArithmetic {
 
     /**
      * Creates a JexlArithmetic.
-     * 
+     *
      * @param astrict     whether this arithmetic is lenient or strict
      * @param bigdContext the math context instance to use for +,-,/,*,% operations on big decimals.
      * @param bigdScale   the scale used for big decimals.
@@ -104,29 +106,59 @@ public class JexlArithmetic {
 
     /**
      * Apply options to this arithmetic which eventually may create another instance.
-     * 
+     * @see #createWithOptions(boolean, java.math.MathContext, int)
+     *
      * @param options the {@link JexlEngine.Options} to use
      * @return an arithmetic with those options set
      */
     public JexlArithmetic options(JexlEngine.Options options) {
-        boolean ostrict = options.isStrictArithmetic() == null
-                          ? this.strict
-                          : options.isStrictArithmetic();
+        Boolean ostrict = options.isStrictArithmetic();
+        if (ostrict == null) {
+            ostrict = isStrict();
+        }
         MathContext bigdContext = options.getArithmeticMathContext();
         if (bigdContext == null) {
-            bigdContext = mathContext;
+            bigdContext = getMathContext();
         }
         int bigdScale = options.getArithmeticMathScale();
         if (bigdScale == Integer.MIN_VALUE) {
-            bigdScale = mathScale;
+            bigdScale = getMathScale();
         }
-        if ((ostrict != this.strict)
-                || bigdScale != this.mathScale
-                || bigdContext != this.mathContext) {
-            return new JexlArithmetic(ostrict, bigdContext, bigdScale);
-        } else {
-            return this;
+        if (ostrict != isStrict()
+            || bigdScale != getMathScale()
+            || bigdContext != getMathContext()) {
+            return createWithOptions(ostrict, bigdContext, bigdScale);
         }
+        return this;
+    }
+
+    /**
+     * Apply options to this arithmetic which eventually may create another instance.
+     * @see #createWithOptions(boolean, java.math.MathContext, int)
+     *
+     * @param context the context that may extend {@link JexlEngine.Options} to use
+     * @return a new arithmetic instance or this
+     * @since 3.1
+     */
+    public JexlArithmetic options(JexlContext context) {
+        return context instanceof JexlEngine.Options
+               ? options((JexlEngine.Options) context)
+               : this;
+    }
+
+    /**
+     * Creates a JexlArithmetic instance.
+     * Called by options(...) method when another instance of the same class of arithmetic is required.
+     * @see #options(org.apache.commons.jexl3.JexlEngine.Options)
+     *
+     * @param astrict     whether this arithmetic is lenient or strict
+     * @param bigdContext the math context instance to use for +,-,/,*,% operations on big decimals.
+     * @param bigdScale   the scale used for big decimals.
+     * @return default is a new JexlArithmetic instance
+     * @since 3.1
+     */
+    protected JexlArithmetic createWithOptions(boolean astrict, MathContext bigdContext, int bigdScale) {
+        return new JexlArithmetic(astrict, bigdContext, bigdScale);
     }
 
     /**
@@ -136,7 +168,7 @@ public class JexlArithmetic {
     public interface Uberspect {
         /**
          * Checks whether this uberspect has overloads for a given operator.
-         * 
+         *
          * @param operator the operator to check
          * @return true if an overload exists, false otherwise
          */
@@ -144,7 +176,7 @@ public class JexlArithmetic {
 
         /**
          * Gets the most specific method for an operator.
-         * 
+         *
          * @param operator the operator
          * @param arg      the arguments
          * @return the most specific method or null if no specific override could be found
@@ -154,9 +186,9 @@ public class JexlArithmetic {
 
     /**
      * Helper interface used when creating an array literal.
-     * 
+     *
      * <p>The default implementation creates an array and attempts to type it strictly.</p>
-     * 
+     *
      * <ul>
      *   <li>If all objects are of the same type, the array returned will be an array of that same type</li>
      *   <li>If all objects are Numbers, the array returned will be an array of Numbers</li>
@@ -168,14 +200,14 @@ public class JexlArithmetic {
 
         /**
          * Adds a literal to the array.
-         * 
+         *
          * @param value the item to add
          */
         void add(Object value);
 
         /**
          * Creates the actual "array" instance.
-         * 
+         *
          * @param extended true when the last argument is ', ...'
          * @return the array
          */
@@ -184,7 +216,7 @@ public class JexlArithmetic {
 
     /**
      * Called by the interpreter when evaluating a literal array.
-     * 
+     *
      * @param size the number of elements in the array
      * @return the array builder
      */
@@ -199,14 +231,14 @@ public class JexlArithmetic {
     public interface SetBuilder {
         /**
          * Adds a literal to the set.
-         * 
+         *
          * @param value the item to add
          */
         void add(Object value);
 
         /**
          * Creates the actual "set" instance.
-         * 
+         *
          * @return the set
          */
         Object create();
@@ -214,7 +246,7 @@ public class JexlArithmetic {
 
     /**
      * Called by the interpreter when evaluating a literal set.
-     * 
+     *
      * @param size the number of elements in the set
      * @return the array builder
      */
@@ -229,7 +261,7 @@ public class JexlArithmetic {
     public interface MapBuilder {
         /**
          * Adds a new entry to the map.
-         * 
+         *
          * @param key   the map entry key
          * @param value the map entry value
          */
@@ -237,7 +269,7 @@ public class JexlArithmetic {
 
         /**
          * Creates the actual "map" instance.
-         * 
+         *
          * @return the map
          */
         Object create();
@@ -245,7 +277,7 @@ public class JexlArithmetic {
 
     /**
      * Called by the interpreter when evaluating a literal map.
-     * 
+     *
      * @param size the number of elements in the map
      * @return the map builder
      */
@@ -256,7 +288,7 @@ public class JexlArithmetic {
     /**
      * Creates a literal range.
      * <p>The default implementation only accepts integers and longs.</p>
-     * 
+     *
      * @param from the included lower bound value (null if none)
      * @param to   the included upper bound value (null if none)
      * @return the range as an iterable
@@ -276,7 +308,7 @@ public class JexlArithmetic {
     /**
      * Checks whether this JexlArithmetic instance
      * strictly considers null as an error when used as operand unexpectedly.
-     * 
+     *
      * @return true if strict, false if lenient
      */
     public boolean isStrict() {
@@ -285,7 +317,7 @@ public class JexlArithmetic {
 
     /**
      * The MathContext instance used for +,-,/,*,% operations on big decimals.
-     * 
+     *
      * @return the math context
      */
     public MathContext getMathContext() {
@@ -294,7 +326,7 @@ public class JexlArithmetic {
 
     /**
      * The BigDecimal scale used for comparison and coericion operations.
-     * 
+     *
      * @return the scale
      */
     public int getMathScale() {
@@ -303,7 +335,7 @@ public class JexlArithmetic {
 
     /**
      * Ensure a big decimal is rounded by this arithmetic scale and rounding mode.
-     * 
+     *
      * @param number the big decimal to round
      * @return the rounded big decimal
      */
@@ -318,7 +350,7 @@ public class JexlArithmetic {
 
     /**
      * The result of +,/,-,*,% when both operands are null.
-     * 
+     *
      * @return Integer(0) if lenient
      * @throws ArithmeticException if strict
      */
@@ -331,7 +363,7 @@ public class JexlArithmetic {
 
     /**
      * Throw a NPE if arithmetic is strict.
-     * 
+     *
      * @throws ArithmeticException if strict
      */
     protected void controlNullOperand() {
@@ -342,8 +374,11 @@ public class JexlArithmetic {
 
     /**
      * The float regular expression pattern.
+     * <p>
+     * The decimal and exponent parts are optional and captured allowing to determine if the number is a real
+     * by checking whether one of these 2 capturing groups is not empty.
      */
-    public static final Pattern FLOAT_PATTERN = Pattern.compile("^[+-]?\\d*(\\.\\d*)?([eE]?[+-]?\\d*)?$");
+    public static final Pattern FLOAT_PATTERN = Pattern.compile("^[+-]?\\d*(\\.\\d*)?([eE][+-]?\\d+)?$");
 
     /**
      * Test if the passed value is a floating point number, i.e. a float, double
@@ -356,19 +391,11 @@ public class JexlArithmetic {
         if (val instanceof Float || val instanceof Double) {
             return true;
         }
-        if (val instanceof String) {
-            String str = (String) val;
-            for(int c = 0; c < str.length(); ++c) {
-                char ch = str.charAt(c);
-                // we need at least a marker that says it is a float
-                if (ch == '.' || ch == 'E' || ch == 'e') {
-                    return FLOAT_PATTERN.matcher(str).matches();
-                }
-                // and it must be a number
-                if (ch != '+' && ch != '-' && ch < '0' && ch > '9') {
-                    break;
-                }
-            }
+        if (val instanceof CharSequence) {
+            final Matcher m = FLOAT_PATTERN.matcher((CharSequence) val);
+            // first group is decimal, second is exponent;
+            // one of them must exist hence start({1,2}) >= 0
+            return m.matches() && (m.start(1) >= 0 || m.start(2) >= 0);
         }
         return false;
     }
@@ -414,7 +441,7 @@ public class JexlArithmetic {
 
     /**
      * Whether we consider the narrow class as a potential candidate for narrowing the source.
-     * 
+     *
      * @param narrow the target narrow class
      * @param source the orginal source class
      * @return true if attempt to narrow source to target is accepted
@@ -425,7 +452,7 @@ public class JexlArithmetic {
 
     /**
      * Given a Number, return back the value attempting to narrow it to a target class.
-     * 
+     *
      * @param original the original number
      * @param narrow   the attempted target class
      * @return the narrowed number or the source if no narrowing was possible
@@ -502,7 +529,7 @@ public class JexlArithmetic {
      * if either arguments is a BigInteger, no narrowing will occur
      * if either arguments is a Long, no narrowing to Integer will occur
      * </p>
-     * 
+     *
      * @param lhs  the left hand side operand that lead to the bigi result
      * @param rhs  the right hand side operand that lead to the bigi result
      * @param bigi the BigInteger to narrow
@@ -554,21 +581,23 @@ public class JexlArithmetic {
 
     /**
      * Replace all numbers in an arguments array with the smallest type that will fit.
-     * 
+     *
      * @param args the argument array
      * @return true if some arguments were narrowed and args array is modified,
      *         false if no narrowing occurred and args array has not been modified
      */
     public boolean narrowArguments(Object[] args) {
         boolean narrowed = false;
-        for (int a = 0; a < args.length; ++a) {
-            Object arg = args[a];
-            if (arg instanceof Number) {
-                Number narg = (Number) arg;
-                Number narrow = narrow(narg);
-                if (!narg.equals(narrow)) {
-                    args[a] = narrow;
-                    narrowed = true;
+        if (args != null) {
+            for (int a = 0; a < args.length; ++a) {
+                Object arg = args[a];
+                if (arg instanceof Number) {
+                    Number narg = (Number) arg;
+                    Number narrow = narrow(narg);
+                    if (!narg.equals(narrow)) {
+                        args[a] = narrow;
+                        narrowed = true;
+                    }
                 }
             }
         }
@@ -581,7 +610,7 @@ public class JexlArithmetic {
      * If any numeric add fails on coercion to the appropriate type,
      * treat as Strings and do concatenation.
      * </p>
-     * 
+     *
      * @param left  left argument
      * @param right  right argument
      * @return left + right.
@@ -624,7 +653,7 @@ public class JexlArithmetic {
 
     /**
      * Divide the left value by the right.
-     * 
+     *
      * @param left  left argument
      * @param right  right argument
      * @return left / right
@@ -665,7 +694,7 @@ public class JexlArithmetic {
 
     /**
      * left value modulo right.
-     * 
+     *
      * @param left  left argument
      * @param right  right argument
      * @return left % right
@@ -697,16 +726,16 @@ public class JexlArithmetic {
         // otherwise treat as integers
         BigInteger l = toBigInteger(left);
         BigInteger r = toBigInteger(right);
-        BigInteger result = l.mod(r);
         if (BigInteger.ZERO.equals(r)) {
             throw new ArithmeticException("%");
         }
+        BigInteger result = l.mod(r);
         return narrowBigInteger(left, right, result);
     }
 
     /**
      * Multiply the left value by the right.
-     * 
+     *
      * @param left  left argument
      * @param right  right argument
      * @return left * right.
@@ -737,7 +766,7 @@ public class JexlArithmetic {
 
     /**
      * Subtract the right value from the left.
-     * 
+     *
      * @param left  left argument
      * @param right  right argument
      * @return left - right.
@@ -768,7 +797,7 @@ public class JexlArithmetic {
 
     /**
      * Negates a value (unary minus for numbers).
-     * 
+     *
      * @param val the value to negate
      * @return the negated value
      */
@@ -791,6 +820,8 @@ public class JexlArithmetic {
             return (byte) -((Byte) val);
         } else if (val instanceof Boolean) {
             return ((Boolean) val) ? Boolean.FALSE : Boolean.TRUE;
+        } else if (val instanceof AtomicBoolean) {
+            return ((AtomicBoolean) val).get() ? Boolean.FALSE : Boolean.TRUE;
         }
         throw new ArithmeticException("Object negation:(" + val + ")");
     }
@@ -799,7 +830,7 @@ public class JexlArithmetic {
      * Test if left contains right (right matches/in left).
      * <p>Beware that this method arguments are the opposite of the operator arguments.
      * 'x in y' means 'y contains x'.</p>
-     * 
+     *
      * @param container the container
      * @param value the value
      * @return test result or null if there is no arithmetic solution
@@ -817,7 +848,7 @@ public class JexlArithmetic {
         if (container instanceof java.util.regex.Pattern) {
             return ((java.util.regex.Pattern) container).matcher(value.toString()).matches();
         }
-        if (container instanceof String) {
+        if (container instanceof CharSequence) {
             return value.toString().matches(container.toString());
         }
         // try contains on map key
@@ -854,8 +885,8 @@ public class JexlArithmetic {
             // we know both aren't null, therefore L != R
             return false;
         }
-        if (left instanceof String) {
-            return ((String) left).endsWith(toString(right));
+        if (left instanceof CharSequence) {
+            return (toString(left)).endsWith(toString(right));
         }
         return null;
     }
@@ -876,25 +907,25 @@ public class JexlArithmetic {
             // we know both aren't null, therefore L != R
             return false;
         }
-        if (left instanceof String) {
-            return ((String) left).startsWith(toString(right));
+        if (left instanceof CharSequence) {
+            return (toString(left)).startsWith(toString(right));
         }
         return null;
     }
 
     /**
-     * Check for emptyness of various types: Number, Collection, Array, Map, String.
+     * Check for emptiness of various types: Number, Collection, Array, Map, String.
      *
-     * @param object the object to check the emptyness of
-     * @return the boolean or null of there is no arithmetic solution
+     * @param object the object to check the emptiness of
+     * @return the boolean or null if there is no arithmetic solution
      */
     public Boolean isEmpty(Object object) {
         if (object instanceof Number) {
             double d = ((Number) object).doubleValue();
             return Double.isNaN(d) || d == 0.d ? Boolean.TRUE : Boolean.FALSE;
         }
-        if (object instanceof String) {
-            return "".equals(object) ? Boolean.TRUE : Boolean.FALSE;
+        if (object instanceof CharSequence) {
+            return ((CharSequence) object).length() == 0 ? Boolean.TRUE : Boolean.FALSE;
         }
         if (object.getClass().isArray()) {
             return Array.getLength(object) == 0 ? Boolean.TRUE : Boolean.FALSE;
@@ -916,8 +947,8 @@ public class JexlArithmetic {
      * @return the size of object or null if there is no arithmetic solution
      */
     public Integer size(Object object) {
-        if (object instanceof String) {
-            return ((String) object).length();
+        if (object instanceof CharSequence) {
+            return ((CharSequence) object).length();
         }
         if (object.getClass().isArray()) {
             return Array.getLength(object);
@@ -933,7 +964,7 @@ public class JexlArithmetic {
 
     /**
      * Performs a bitwise and.
-     * 
+     *
      * @param left  the left operand
      * @param right the right operator
      * @return left &amp; right
@@ -946,7 +977,7 @@ public class JexlArithmetic {
 
     /**
      * Performs a bitwise or.
-     * 
+     *
      * @param left  the left operand
      * @param right the right operator
      * @return left | right
@@ -959,7 +990,7 @@ public class JexlArithmetic {
 
     /**
      * Performs a bitwise xor.
-     * 
+     *
      * @param left  the left operand
      * @param right the right operator
      * @return left ^ right
@@ -972,7 +1003,7 @@ public class JexlArithmetic {
 
     /**
      * Performs a bitwise complement.
-     * 
+     *
      * @param val the operand
      * @return ~val
      */
@@ -983,7 +1014,7 @@ public class JexlArithmetic {
 
     /**
      * Performs a logical not.
-     * 
+     *
      * @param val the operand
      * @return !val
      */
@@ -993,7 +1024,7 @@ public class JexlArithmetic {
 
     /**
      * Performs a comparison.
-     * 
+     *
      * @param left     the left operand
      * @param right    the right operator
      * @param operator the operator
@@ -1156,6 +1187,8 @@ public class JexlArithmetic {
         } else if (val instanceof Number) {
             double number = toDouble(val);
             return !Double.isNaN(number) && number != 0.d;
+        } else if (val instanceof AtomicBoolean) {
+            return ((AtomicBoolean) val).get();
         } else if (val instanceof String) {
             String strval = val.toString();
             return strval.length() > 0 && !"false".equals(strval);
@@ -1194,6 +1227,8 @@ public class JexlArithmetic {
             return Integer.parseInt((String) val);
         } else if (val instanceof Boolean) {
             return ((Boolean) val) ? 1 : 0;
+        } else if (val instanceof AtomicBoolean) {
+            return ((AtomicBoolean) val).get() ? 1 : 0;
         } else if (val instanceof Character) {
             return ((Character) val);
         }
@@ -1232,6 +1267,8 @@ public class JexlArithmetic {
             }
         } else if (val instanceof Boolean) {
             return ((Boolean) val) ? 1L : 0L;
+        } else if (val instanceof AtomicBoolean) {
+            return ((AtomicBoolean) val).get() ? 1L : 0L;
         } else if (val instanceof Character) {
             return ((Character) val);
         }
@@ -1268,6 +1305,8 @@ public class JexlArithmetic {
             return BigInteger.valueOf(((Number) val).longValue());
         } else if (val instanceof Boolean) {
             return BigInteger.valueOf(((Boolean) val) ? 1L : 0L);
+        } else if (val instanceof AtomicBoolean) {
+            return BigInteger.valueOf(((AtomicBoolean) val).get() ? 1L : 0L);
         } else if (val instanceof String) {
             String string = (String) val;
             if ("".equals(string)) {
@@ -1309,6 +1348,8 @@ public class JexlArithmetic {
             return roundBigDecimal(new BigDecimal(val.toString(), getMathContext()));
         } else if (val instanceof Boolean) {
             return BigDecimal.valueOf(((Boolean) val) ? 1. : 0.);
+        } else if (val instanceof AtomicBoolean) {
+            return BigDecimal.valueOf(((AtomicBoolean) val).get() ? 1L : 0L);
         } else if (val instanceof String) {
             String string = (String) val;
             if ("".equals(string)) {
@@ -1327,7 +1368,7 @@ public class JexlArithmetic {
      * Coerce to a primitive double.
      * <p>Double.NaN, null and empty string coerce to zero.</p>
      * <p>Boolean false is 0, true is 1.</p>
-     * 
+     *
      * @param val value to coerce.
      * @return The double coerced value.
      * @throws ArithmeticException if val is null and mode is strict or if coercion is not possible
@@ -1344,6 +1385,8 @@ public class JexlArithmetic {
             return Double.parseDouble(String.valueOf(val));
         } else if (val instanceof Boolean) {
             return ((Boolean) val) ? 1. : 0.;
+        } else if (val instanceof AtomicBoolean) {
+            return ((AtomicBoolean) val).get() ? 1. : 0.;
         } else if (val instanceof String) {
             String string = (String) val;
             if ("".equals(string)) {
@@ -1399,7 +1442,7 @@ public class JexlArithmetic {
 
     /**
      * Use or overload or() instead.
-     * 
+     *
      * @param lhs left hand side
      * @param rhs right hand side
      * @return lhs | rhs
@@ -1413,7 +1456,7 @@ public class JexlArithmetic {
 
     /**
      * Use or overload xor() instead.
-     * 
+     *
      * @param lhs left hand side
      * @param rhs right hand side
      * @return lhs ^ rhs
@@ -1427,7 +1470,7 @@ public class JexlArithmetic {
 
     /**
      * Use or overload not() instead.
-     * 
+     *
      * @param arg argument
      * @return !arg
      * @see JexlArithmetic#not
@@ -1440,7 +1483,7 @@ public class JexlArithmetic {
 
     /**
      * Use or overload contains() instead.
-     * 
+     *
      * @param lhs left hand side
      * @param rhs right hand side
      * @return contains(rhs, lhs)

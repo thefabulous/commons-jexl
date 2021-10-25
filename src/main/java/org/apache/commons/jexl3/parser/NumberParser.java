@@ -26,7 +26,7 @@ public final class NumberParser {
     /** The type literal value. */
     private Number literal = null;
     /** The expected class. */
-    private Class<?> clazz = null;
+    private Class<? extends Number> clazz = null;
     /** JEXL locale-neutral big decimal format. */
     static final DecimalFormat BIGDF = new DecimalFormat("0.0b", new DecimalFormatSymbols(Locale.ENGLISH));
 
@@ -36,27 +36,25 @@ public final class NumberParser {
             return "NaN";
         }
         if (BigDecimal.class.equals(clazz)) {
-              return BIGDF.format(literal);
+            return BIGDF.format(literal);
         }
         StringBuilder strb = new StringBuilder(literal.toString());
-        if (clazz != null) {
-            if (Float.class.equals(clazz)) {
-                strb.append('f');
-            } else if (Double.class.equals(clazz)) {
-                strb.append('d');
-            } else if (BigDecimal.class.equals(clazz)) {
-                strb.append('b');
-            } else if (BigInteger.class.equals(clazz)) {
-                strb.append('h');
-            } else if (Long.class.equals(clazz)) {
-                strb.append('l');
-            }
+        if (Float.class.equals(clazz)) {
+            strb.append('f');
+        } else if (Double.class.equals(clazz)) {
+            strb.append('d');
+        } else if (BigDecimal.class.equals(clazz)) {
+            strb.append('b');
+        } else if (BigInteger.class.equals(clazz)) {
+            strb.append('h');
+        } else if (Long.class.equals(clazz)) {
+            strb.append('l');
         }
         return strb.toString();
     }
 
 
-    Class<?> getLiteralClass() {
+    Class<? extends Number> getLiteralClass() {
         return clazz;
     }
 
@@ -87,7 +85,7 @@ public final class NumberParser {
      */
     void setNatural(String s) {
         Number result;
-        Class<?> rclass;
+        Class<? extends Number> rclass;
         // determine the base
         final int base;
         if (s.charAt(0) == '0') {
@@ -138,7 +136,7 @@ public final class NumberParser {
      */
     void setReal(String s) {
         Number result;
-        Class<?> rclass;
+        Class<? extends Number> rclass;
         if ("#NaN".equals(s) || "NaN".equals(s)) {
             result = Double.NaN;
             rclass = Double.class;

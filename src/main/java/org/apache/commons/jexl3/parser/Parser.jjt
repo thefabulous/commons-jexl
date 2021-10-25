@@ -35,11 +35,10 @@ PARSER_BEGIN(Parser)
 package org.apache.commons.jexl3.parser;
 
 import java.util.Collections;
-import java.util.List;
 import java.util.LinkedList;
 
-import java.io.Reader;
 import org.apache.commons.jexl3.JexlInfo;
+import org.apache.commons.jexl3.JexlFeatures;
 import org.apache.commons.jexl3.JexlException;
 import org.apache.commons.jexl3.internal.Scope;
 
@@ -47,23 +46,25 @@ public final class Parser extends JexlParser
 {
     private int loopCount = 0;
 
-    public ASTJexlScript parse(JexlInfo info, String jexlSrc, Scope scope, boolean registers, boolean expr) {
+    public ASTJexlScript parse(JexlInfo info, JexlFeatures jexlFeatures, String jexlSrc, Scope scope) {
+        JexlFeatures previous = getFeatures();
         try {
+            setFeatures(jexlFeatures);
             // If registers are allowed, the default parser state has to be REGISTERS.
-            if (registers || ALLOW_REGISTERS) {
+            if (jexlFeatures.supportsRegister()) {
                 token_source.defaultLexState = REGISTERS;
             }
             // lets do the 'Unique Init' in here to be safe - it's a pain to remember
             source = jexlSrc;
             pragmas = null;
-            ReInit(new java.io.StringReader(jexlSrc));
             frame = scope;
-            ASTJexlScript script = expr? JexlExpression(scope) : JexlScript(scope) ;
-            script.pragmas = pragmas != null
-                             ? Collections.<String,Object>unmodifiableMap(pragmas)
-                             : Collections.<String,Object>emptyMap();
-            pragmas = null;
+            ReInit(new java.io.StringReader(jexlSrc));
+            ASTJexlScript script = jexlFeatures.supportsScript()? JexlScript(scope) : JexlExpression(scope);
             script.jjtSetValue(info);
+            script.setPragmas(pragmas != null
+                             ? Collections.<String,Object>unmodifiableMap(pragmas)
+                             : Collections.<String,Object>emptyMap());
+            pragmas = null;
             return script;
         } catch (TokenMgrError xtme) {
             throw new JexlException.Tokenization(info, xtme).clean();
@@ -73,6 +74,7 @@ public final class Parser extends JexlParser
             source = null;
             frame = null;
             token_source.defaultLexState = DEFAULT;
+            setFeatures(previous);
         }
     }
 }
@@ -151,6 +153,7 @@ TOKEN_MGR_DECLS : {
 <*> TOKEN : { /* CONDITIONALS */
       < QMARK : "?" >
     | < ELVIS : "?:" >
+    | < NULLP : "??" >
     | < AND : "&&" | "and" >
     | < OR : "||" | "or" >
 }
@@ -201,6 +204,11 @@ TOKEN_MGR_DECLS : {
 <*> TOKEN :  /* NaN */
 {
     < NAN_LITERAL : "NaN" >
+}
+
+<*> TOKEN : /* ANNOTATION */
+{
+  < ANNOTATION: "@" ( [ "0"-"9", "a"-"z", "A"-"Z", "_", "$" ])+ >
 }
 
 <DOT_ID> TOKEN : /* IDENTIFIERS */
@@ -278,11 +286,25 @@ ASTJexlScript JexlExpression(Scope frame) #JexlScript : {
    }
 }
 
+void Annotation() #Annotation :
+{
+    Token t;
+}
+{
+    t=<ANNOTATION> (LOOKAHEAD(<LPAREN>) Arguments() )? { jjtThis.setName(t.image); }
+}
+
+void AnnotatedStatement() #AnnotatedStatement() : {}
+{
+    (LOOKAHEAD(<ANNOTATION>) Annotation())+ (LOOKAHEAD(<VAR>) Var() | LOOKAHEAD(1) Block() | Expression())
+}
+
 void Statement() #void : {}
 {
     <SEMICOL>
-    | LOOKAHEAD(<LCURLY> Expression() <SEMICOL>) Block() // to diasmbiguate the set literals
-    | LOOKAHEAD(<LCURLY> Statement() <SEMICOL>) Block() //  to diasmbiguate the set literals
+    | LOOKAHEAD(<ANNOTATION>) AnnotatedStatement()
+    | LOOKAHEAD(<LCURLY> Expression() <SEMICOL>) Block() // to disambiguate the set literals
+    | LOOKAHEAD(<LCURLY> Statement() <SEMICOL>) Block() //  to disambiguate the set literals
     | IfStatement()
     | ForeachStatement()
     | WhileStatement()
@@ -302,13 +324,15 @@ void Block() #Block : {}
 
 void ExpressionStatement() #void : {}
 {
-    Expression() (LOOKAHEAD(1) Expression() #Ambiguous())* (LOOKAHEAD(2) <SEMICOL>)?
+    Expression() (LOOKAHEAD(1) Expression() #Ambiguous())* (LOOKAHEAD(1) <SEMICOL>)?
 }
 
 
 void IfStatement() : {}
 {
-    <IF> <LPAREN> Expression() <RPAREN>  (LOOKAHEAD(1) Block() | Statement()) ( LOOKAHEAD(1) <ELSE>  (LOOKAHEAD(1) Block() | Statement()) )?
+    <IF> <LPAREN> Expression() <RPAREN>  (LOOKAHEAD(1) Block() | Statement())
+    ( LOOKAHEAD(2) <ELSE> <IF> <LPAREN> Expression() <RPAREN> (LOOKAHEAD(1) Block() | Statement()) )*
+    ( LOOKAHEAD(1) <ELSE>  (LOOKAHEAD(1) Block() | Statement()) )?
 }
 
 
@@ -319,7 +343,7 @@ void WhileStatement() : {}
 
 void ReturnStatement() : {}
 {
-    <RETURN> Expression()
+    <RETURN> ExpressionStatement()
 }
 
 void Continue() #Continue : {}
@@ -354,7 +378,7 @@ void DeclareVar() #Var :
     Token t;
 }
 {
-    t=<IDENTIFIER> { declareVariable(jjtThis, t.image); }
+    t=<IDENTIFIER> { declareVariable(jjtThis, t); }
 }
 
 void Pragma() #void :
@@ -435,6 +459,8 @@ void ConditionalExpression() #void : {}
     <QMARK> Expression() <COLON> Expression() #TernaryNode(3)
   |
     <ELVIS> Expression() #TernaryNode(2)
+  |
+    <NULLP> Expression() #NullpNode(2)
   )?
 }
 
@@ -731,7 +757,7 @@ void Parameter() #void :
     Token t;
 }
 {
-    t=<IDENTIFIER> { declareParameter(t.image); }
+    t=<IDENTIFIER> { declareParameter(t); }
 }
 
 void Parameters() #void : {}
@@ -840,8 +866,4 @@ void ValueExpression() #void : {}
 {
     ( PrimaryExpression() ( LOOKAHEAD(2) MemberExpression() )*) #Reference(>1)
 }
-
-
-
-
 

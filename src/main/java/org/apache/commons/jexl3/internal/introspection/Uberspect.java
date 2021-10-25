@@ -109,9 +109,6 @@ public class Uberspect implements JexlUberspect {
     }
     // CSON: DoubleCheckedLocking
 
-    /**
-     * {@inheritDoc}
-     */
     @Override
     public void setClassLoader(ClassLoader nloader) {
         synchronized (this) {
@@ -128,9 +125,6 @@ public class Uberspect implements JexlUberspect {
         }
     }
 
-    /**
-     * {@inheritDoc}
-     */
     @Override
     public int getVersion() {
         return version.intValue();
@@ -219,33 +213,21 @@ public class Uberspect implements JexlUberspect {
         return base().getMethods(c, methodName);
     }
 
-    /**
-     * {@inheritDoc}
-     */
     @Override
     public JexlMethod getMethod(Object obj, String method, Object... args) {
         return MethodExecutor.discover(base(), obj, method, args);
     }
 
-    /**
-     * {@inheritDoc}
-     */
     @Override
     public List<PropertyResolver> getResolvers(JexlOperator op, Object obj) {
         return strategy.apply(op, obj);
     }
 
-    /**
-     * {@inheritDoc}
-     */
     @Override
     public JexlPropertyGet getPropertyGet(Object obj, Object identifier) {
         return getPropertyGet(null, obj, identifier);
     }
 
-    /**
-     * {@inheritDoc}
-     */
     @Override
     public JexlPropertyGet getPropertyGet(
             final List<PropertyResolver> resolvers, final Object obj, final Object identifier
@@ -287,6 +269,10 @@ public class Uberspect implements JexlUberspect {
                     case FIELD:
                         // a field may be? (can not be a number)
                         executor = FieldGetExecutor.discover(is, claz, property);
+                        // static class fields (enums included)
+                        if (obj instanceof Class<?>) {
+                            executor = FieldGetExecutor.discover(is, (Class<?>) obj, property);
+                        }
                         break;
                     case CONTAINER:
                         // or an indexed property?
@@ -304,17 +290,12 @@ public class Uberspect implements JexlUberspect {
         }
         return null;
     }
-    /**
-     * {@inheritDoc}
-     */
+
     @Override
     public JexlPropertySet getPropertySet(final Object obj, final Object identifier, final Object arg) {
         return getPropertySet(null, obj, identifier, arg);
     }
 
-    /**
-     * {@inheritDoc}
-     */
     @Override
     public JexlPropertySet getPropertySet(
             final List<PropertyResolver> resolvers, final Object obj, final Object identifier, final Object arg
@@ -368,9 +349,6 @@ public class Uberspect implements JexlUberspect {
         return null;
     }
 
-    /**
-     * {@inheritDoc}
-     */
     @Override
     @SuppressWarnings("unchecked")
     public Iterator<?> getIterator(Object obj) {
@@ -405,9 +383,6 @@ public class Uberspect implements JexlUberspect {
         return null;
     }
 
-    /**
-     * {@inheritDoc}
-     */
     @Override
     public JexlMethod getConstructor(Object ctorHandle, Object... args) {
         return ConstructorMethod.discover(base(), ctorHandle, args);
@@ -420,7 +395,7 @@ public class Uberspect implements JexlUberspect {
         /** The arithmetic instance being analyzed. */
         private final JexlArithmetic arithmetic;
         /** The set of overloaded operators. */
-        private final EnumSet<JexlOperator> overloads;
+        private final Set<JexlOperator> overloads;
 
         /**
          * Creates an instance.
@@ -429,9 +404,7 @@ public class Uberspect implements JexlUberspect {
          */
         private ArithmeticUberspect(JexlArithmetic theArithmetic, Set<JexlOperator> theOverloads) {
             this.arithmetic = theArithmetic;
-            this.overloads = EnumSet.copyOf(theOverloads);
-            // register this arithmetic class in the operator map
-            operatorMap.put(arithmetic.getClass(), overloads);
+            this.overloads = theOverloads;
         }
 
         @Override
@@ -447,41 +420,40 @@ public class Uberspect implements JexlUberspect {
         }
     }
 
-    /**
-     * {@inheritDoc}
-     */
     @Override
     public JexlArithmetic.Uberspect getArithmetic(JexlArithmetic arithmetic) {
         JexlArithmetic.Uberspect jau = null;
         if (arithmetic != null) {
-            Set<JexlOperator> ops = operatorMap.get(arithmetic.getClass());
+            final Class<? extends JexlArithmetic> aclass = arithmetic.getClass();
+            Set<JexlOperator> ops = operatorMap.get(aclass);
             if (ops == null) {
                 ops = EnumSet.noneOf(JexlOperator.class);
-                for (JexlOperator op : JexlOperator.values()) {
-                    Method[] methods = getMethods(arithmetic.getClass(), op.getMethodName());
-                    if (methods != null) {
-                        for (Method method : methods) {
-                            Class<?>[] parms = method.getParameterTypes();
-                            if (parms.length != op.getArity()) {
-                                continue;
-                            }
-                            // eliminate method(Object) and method(Object, Object)
-                            boolean root = true;
-                            for (int p = 0; root && p < parms.length; ++p) {
-                                if (!Object.class.equals(parms[p])) {
-                                    root = false;
+                // deal only with derived classes
+                if (!JexlArithmetic.class.equals(aclass)) {
+                    for (JexlOperator op : JexlOperator.values()) {
+                        Method[] methods = getMethods(arithmetic.getClass(), op.getMethodName());
+                        if (methods != null) {
+                            mloop:
+                            for (Method method : methods) {
+                                Class<?>[] parms = method.getParameterTypes();
+                                if (parms.length != op.getArity()) {
+                                    continue;
                                 }
-                            }
-                            if (!root) {
-                                ops.add(op);
+                                // keep only methods that are not overrides
+                                try {
+                                    JexlArithmetic.class.getMethod(method.getName(), method.getParameterTypes());
+                                } catch (NoSuchMethodException xmethod) {
+                                    // method was not found in JexlArithmetic; this is an operator definition
+                                    ops.add(op);
+                                }
                             }
                         }
                     }
                 }
+                // register this arithmetic class in the operator map
+                operatorMap.put(aclass, ops);
             }
-            if (!ops.isEmpty()) {
-                jau = new ArithmeticUberspect(arithmetic, ops);
-            }
+            jau = new ArithmeticUberspect(arithmetic, ops);
         }
         return jau;
     }

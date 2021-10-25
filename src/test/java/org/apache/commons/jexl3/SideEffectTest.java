@@ -16,9 +16,17 @@
  */
 package org.apache.commons.jexl3;
 
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 
+import java.util.logging.Level;
 import org.apache.commons.jexl3.junit.Asserter;
+import org.apache.commons.logging.Log;
+import org.apache.commons.logging.LogFactory;
 import org.junit.Assert;
 import org.junit.Before;
 import org.junit.Test;
@@ -84,6 +92,45 @@ public class SideEffectTest extends JexlTestCase {
     }
 
     @Test
+    public void testSideEffectVarDots() throws Exception {
+        Map<String,Object> context = asserter.getVariables();
+        Integer i41 = Integer.valueOf(4141);
+        Object foo = i41;
+
+        context.put("foo.bar.quux", foo);
+        asserter.assertExpression("foo.bar.quux += 2", i41 + 2);
+        Assert.assertEquals(context.get("foo.bar.quux"), i41 + 2);
+
+        context.put("foo.bar.quux", foo);
+        asserter.assertExpression("foo.bar.quux -= 2", i41 - 2);
+        Assert.assertEquals(context.get("foo.bar.quux"), i41 - 2);
+
+        context.put("foo.bar.quux", foo);
+        asserter.assertExpression("foo.bar.quux *= 2", i41 * 2);
+        Assert.assertEquals(context.get("foo.bar.quux"), i41 * 2);
+
+        context.put("foo.bar.quux", foo);
+        asserter.assertExpression("foo.bar.quux /= 2", i41 / 2);
+        Assert.assertEquals(context.get("foo.bar.quux"), i41 / 2);
+
+        context.put("foo.bar.quux", foo);
+        asserter.assertExpression("foo.bar.quux %= 2", i41 % 2);
+        Assert.assertEquals(context.get("foo.bar.quux"), i41 % 2);
+
+        context.put("foo.bar.quux", foo);
+        asserter.assertExpression("foo.bar.quux &= 3", (long) (i41 & 3));
+        Assert.assertEquals(context.get("foo.bar.quux"), (long)(i41 & 3));
+
+        context.put("foo.bar.quux", foo);
+        asserter.assertExpression("foo.bar.quux |= 2", (long)(i41 | 2));
+        Assert.assertEquals(context.get("foo.bar.quux"), (long)(i41 | 2));
+
+        context.put("foo.bar.quux", foo);
+        asserter.assertExpression("foo.bar.quux ^= 2", (long)(i41 ^ 2));
+        Assert.assertEquals(context.get("foo.bar.quux"), (long)(i41 ^ 2));
+    }
+
+    @Test
     public void testSideEffectArray() throws Exception {
         Integer i41 = Integer.valueOf(4141);
         Integer i42 = Integer.valueOf(42);
@@ -117,6 +164,43 @@ public class SideEffectTest extends JexlTestCase {
         Assert.assertEquals(foo[0], (long)(i41 | 2));
         foo[0] = i41;
         asserter.assertExpression("foo[0] ^= 2", (long)(i41 ^ 2));
+        Assert.assertEquals(foo[0], (long)(i41 ^ 2));
+    }
+
+    @Test
+    public void testSideEffectDotArray() throws Exception {
+        Integer i41 = Integer.valueOf(4141);
+        Integer i42 = Integer.valueOf(42);
+        Integer i43 = Integer.valueOf(43);
+        String s42 = "fourty-two";
+        String s43 = "fourty-three";
+        Object[] foo = new Object[3];
+        foo[1] = i42;
+        foo[2] = i43;
+        asserter.setVariable("foo", foo);
+        foo[0] = i41;
+        asserter.assertExpression("foo.0 += 2", i41 + 2);
+        Assert.assertEquals(foo[0], i41 + 2);
+        foo[0] = i41;
+        asserter.assertExpression("foo.0 -= 2", i41 - 2);
+        Assert.assertEquals(foo[0], i41 - 2);
+        foo[0] = i41;
+        asserter.assertExpression("foo.0 *= 2", i41 * 2);
+        Assert.assertEquals(foo[0], i41 * 2);
+        foo[0] = i41;
+        asserter.assertExpression("foo.0 /= 2", i41 / 2);
+        Assert.assertEquals(foo[0], i41 / 2);
+        foo[0] = i41;
+        asserter.assertExpression("foo.0 %= 2", i41 % 2);
+        Assert.assertEquals(foo[0], i41 % 2);
+        foo[0] = i41;
+        asserter.assertExpression("foo.0 &= 3", (long) (i41 & 3));
+        Assert.assertEquals(foo[0], (long)(i41 & 3));
+        foo[0] = i41;
+        asserter.assertExpression("foo.0 |= 2", (long)(i41 | 2));
+        Assert.assertEquals(foo[0], (long)(i41 | 2));
+        foo[0] = i41;
+        asserter.assertExpression("foo.0 ^= 2", (long)(i41 ^ 2));
         Assert.assertEquals(foo[0], (long)(i41 ^ 2));
     }
 
@@ -440,4 +524,147 @@ public class SideEffectTest extends JexlTestCase {
             return JexlOperator.ASSIGN;
         }
     }
+
+    /**
+     * An arithmetic that implements 2 selfAdd methods.
+     */
+    public static class Arithmetic246 extends JexlArithmetic {
+        public Arithmetic246(boolean astrict) {
+            super(astrict);
+        }
+
+        public JexlOperator selfAdd(Collection<String> c, String item) throws IOException {
+            c.add(item);
+            return JexlOperator.ASSIGN;
+        }
+
+        public JexlOperator selfAdd(Appendable c, String item) throws IOException {
+            c.append(item);
+            return JexlOperator.ASSIGN;
+        }
+
+        @Override
+        public Object add(Object right, Object left) {
+            return super.add(left, right);
+        }
+    }
+
+   public static class Arithmetic246b extends Arithmetic246 {
+        public Arithmetic246b(boolean astrict) {
+            super(astrict);
+        }
+
+        public Object selfAdd(Object c, String item) throws IOException {
+            if (c == null) {
+                return new ArrayList<String>(Arrays.asList(item));
+            }
+            if (c instanceof Appendable) {
+                ((Appendable) c).append(item);
+                return JexlOperator.ASSIGN;
+            }
+            return JexlEngine.TRY_FAILED;
+        }
+    }
+
+    @Test
+    public void test246() throws Exception {
+        run246(new Arithmetic246(true));
+    }
+
+    @Test
+    public void test246b() throws Exception {
+        run246(new Arithmetic246b(true));
+    }
+
+    private void run246(JexlArithmetic j246) throws Exception {
+        Log log246 = LogFactory.getLog(SideEffectTest.class);
+        // quiesce the logger
+        java.util.logging.Logger ll246 = java.util.logging.LogManager.getLogManager().getLogger(SideEffectTest.class.getName());
+       // ll246.setLevel(Level.WARNING);
+        JexlEngine jexl = new JexlBuilder().arithmetic(j246).cache(32).debug(true).logger(log246).create();
+        JexlScript script = jexl.createScript("z += x", "x");
+        MapContext ctx = new MapContext();
+        List<String> z = new ArrayList<String>(1);
+        Object zz = null;
+
+        // no ambiguous, std case
+        ctx.set("z", z);
+        zz = script.execute(ctx, "42");
+        Assert.assertTrue(zz == z);
+        Assert.assertEquals(1, z.size());
+        z.clear();
+        ctx.clear();
+
+        boolean t246 = false;
+        // call with null
+        try {
+            script.execute(ctx, "42");
+            zz = ctx.get("z");
+            Assert.assertTrue(zz instanceof List<?>);
+            z = (List<String>) zz;
+            Assert.assertEquals(1, z.size());
+        } catch(JexlException xjexl) {
+            t246 = true;
+            Assert.assertTrue(j246.getClass().equals(Arithmetic246.class));
+        } catch(ArithmeticException xjexl) {
+            t246 = true;
+            Assert.assertTrue(j246.getClass().equals(Arithmetic246.class));
+        }
+        ctx.clear();
+
+        // a non ambiguous call still succeeds
+        ctx.set("z", z);
+        zz = script.execute(ctx, "-42");
+        Assert.assertTrue(zz == z);
+        Assert.assertEquals(t246? 1 : 2, z.size());
+    }
+
+    // an arithmetic that performs side effects
+    public static class Arithmetic248 extends JexlArithmetic {
+        public Arithmetic248(boolean strict) {
+            super(strict);
+        }
+
+        public Object arrayGet(List<?> list, Collection<Integer> range) {
+            List<Object> rl = new ArrayList<Object>(range.size());
+            for(int i : range) {
+                rl.add(list.get(i));
+            }
+            return rl;
+        }
+
+        public Object arraySet(List<Object> list, Collection<Integer> range, Object value) {
+            for(int i : range) {
+                list.set(i, value);
+            }
+            return list;
+        }
+    }
+
+    @Test
+    public void test248() throws Exception {
+        MapContext ctx = new MapContext();
+        List<Object> foo = new ArrayList<Object>();
+        foo.addAll(Arrays.asList(10, 20, 30, 40));
+        ctx.set("foo", foo);
+
+        JexlEngine engine = new JexlBuilder().arithmetic(new Arithmetic248(true)).create();
+        JexlScript foo12 = engine.createScript("foo[1..2]");
+        try {
+            Object r = foo12.execute(ctx);
+            Assert.assertEquals(Arrays.asList(20, 30), r);
+        } catch (JexlException xp) {
+            Assert.assertTrue(xp instanceof JexlException.Property);
+        }
+
+        JexlScript foo12assign = engine.createScript("foo[1..2] = x", "x");
+        try {
+            Object r = foo12assign.execute(ctx, 25);
+            Assert.assertEquals(25, r);
+            Assert.assertEquals(Arrays.asList(10, 25, 25, 40), foo);
+        } catch (JexlException xp) {
+            Assert.assertTrue(xp instanceof JexlException.Property);
+        }
+    }
+
 }

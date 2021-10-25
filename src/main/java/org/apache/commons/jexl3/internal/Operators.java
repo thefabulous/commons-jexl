@@ -71,17 +71,17 @@ public class Operators {
         if (operators != null && operators.overloads(operator)) {
             final JexlArithmetic arithmetic = interpreter.arithmetic;
             final boolean cache = interpreter.cache;
-            if (cache) {
-                Object cached = node.jjtGetValue();
-                if (cached instanceof JexlMethod) {
-                    JexlMethod me = (JexlMethod) cached;
-                    Object eval = me.tryInvoke(operator.getMethodName(), arithmetic, args);
-                    if (!me.tryFailed(eval)) {
-                        return eval;
+            try {
+                if (cache) {
+                    Object cached = node.jjtGetValue();
+                    if (cached instanceof JexlMethod) {
+                        JexlMethod me = (JexlMethod) cached;
+                        Object eval = me.tryInvoke(operator.getMethodName(), arithmetic, args);
+                        if (!me.tryFailed(eval)) {
+                            return eval;
+                        }
                     }
                 }
-            }
-            try {
                 JexlMethod vm = operators.getOperator(operator, args);
                 if (vm != null) {
                     Object result = vm.invoke(arithmetic, args);
@@ -91,7 +91,7 @@ public class Operators {
                     return result;
                 }
             } catch (Exception xany) {
-                interpreter.operatorError(node, operator, xany);
+                return interpreter.operatorError(node, operator, xany);
             }
         }
         return JexlEngine.TRY_FAILED;
@@ -139,26 +139,32 @@ public class Operators {
             }
         }
         // base eval
-        switch (operator) {
-            case SELF_ADD:
-                return arithmetic.add(args[0], args[1]);
-            case SELF_SUBTRACT:
-                return arithmetic.subtract(args[0], args[1]);
-            case SELF_MULTIPLY:
-                return arithmetic.multiply(args[0], args[1]);
-            case SELF_DIVIDE:
-                return arithmetic.divide(args[0], args[1]);
-            case SELF_MOD:
-                return arithmetic.mod(args[0], args[1]);
-            case SELF_AND:
-                return arithmetic.and(args[0], args[1]);
-            case SELF_OR:
-                return arithmetic.or(args[0], args[1]);
-            case SELF_XOR:
-                return arithmetic.xor(args[0], args[1]);
-            default:
-                throw new JexlException.Operator(node, operator.getOperatorSymbol(), null);
+        try {
+            switch (operator) {
+                case SELF_ADD:
+                    return arithmetic.add(args[0], args[1]);
+                case SELF_SUBTRACT:
+                    return arithmetic.subtract(args[0], args[1]);
+                case SELF_MULTIPLY:
+                    return arithmetic.multiply(args[0], args[1]);
+                case SELF_DIVIDE:
+                    return arithmetic.divide(args[0], args[1]);
+                case SELF_MOD:
+                    return arithmetic.mod(args[0], args[1]);
+                case SELF_AND:
+                    return arithmetic.and(args[0], args[1]);
+                case SELF_OR:
+                    return arithmetic.or(args[0], args[1]);
+                case SELF_XOR:
+                    return arithmetic.xor(args[0], args[1]);
+                default:
+                    // unexpected, new operator added?
+                    throw new UnsupportedOperationException(operator.getOperatorSymbol());
+            }
+        } catch (Exception xany) {
+            interpreter.operatorError(node, base, xany);
         }
+        return JexlEngine.TRY_FAILED;
     }
 
     /**

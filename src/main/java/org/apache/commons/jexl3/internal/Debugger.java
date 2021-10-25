@@ -90,6 +90,10 @@ import org.apache.commons.jexl3.parser.ASTTrueNode;
 import org.apache.commons.jexl3.parser.ASTUnaryMinusNode;
 import org.apache.commons.jexl3.parser.ASTVar;
 import org.apache.commons.jexl3.parser.ASTWhileStatement;
+import org.apache.commons.jexl3.parser.ASTAnnotatedStatement;
+import org.apache.commons.jexl3.parser.ASTAnnotation;
+import org.apache.commons.jexl3.parser.ASTNullpNode;
+
 import org.apache.commons.jexl3.parser.JexlNode;
 import org.apache.commons.jexl3.parser.ParserVisitor;
 
@@ -276,7 +280,8 @@ public class Debugger extends ParserVisitor implements JexlInfo.Detail {
             || child instanceof ASTBlock
             || child instanceof ASTIfStatement
             || child instanceof ASTForeachStatement
-            || child instanceof ASTWhileStatement)) {
+            || child instanceof ASTWhileStatement
+            || child instanceof ASTAnnotation)) {
             builder.append(';');
             if (indent > 0) {
                 builder.append('\n');
@@ -576,13 +581,28 @@ public class Debugger extends ParserVisitor implements JexlInfo.Detail {
     protected Object visit(ASTGTNode node, Object data) {
         return infixChildren(node, " > ", false, data);
     }
-    /** Checks identifiers that contain space, quote, double-quotes or backspace. */
-    protected static final Pattern QUOTED_IDENTIFIER = Pattern.compile("['\"\\s\\\\]");
+
+    /** Checks identifiers that contain spaces or punctuation
+     * (but underscore, at-sign, sharp-sign and dollar).
+     */
+    protected static final Pattern QUOTED_IDENTIFIER =
+            Pattern.compile("[\\s]|[\\p{Punct}&&[^@#\\$_]]");
+
+    /**
+     * Checks whether an identifier should be quoted or not.
+     * @param str the identifier
+     * @return true if needing quotes, false otherwise
+     */
+    protected boolean needQuotes(String str) {
+        return QUOTED_IDENTIFIER.matcher(str).find()
+            || "size".equals(str)
+            || "empty".equals(str);
+    }
 
     @Override
     protected Object visit(ASTIdentifier node, Object data) {
         String image = node.getName();
-        if (QUOTED_IDENTIFIER.matcher(image).find()) {
+        if (needQuotes(image)) {
             // quote it
             image = "'" + image.replace("'", "\\'") + "'";
         }
@@ -593,7 +613,7 @@ public class Debugger extends ParserVisitor implements JexlInfo.Detail {
     protected Object visit(ASTIdentifierAccess node, Object data) {
         builder.append(".");
         String image = node.getName();
-        if (QUOTED_IDENTIFIER.matcher(image).find()) {
+        if (needQuotes(image)) {
             // quote it
             image = "'" + image.replace("'", "\\'") + "'";
         }
@@ -603,15 +623,23 @@ public class Debugger extends ParserVisitor implements JexlInfo.Detail {
 
     @Override
     protected Object visit(ASTIfStatement node, Object data) {
+        final int numChildren = node.jjtGetNumChildren();
+        // if (...) ...
         builder.append("if (");
         accept(node.jjtGetChild(0), data);
         builder.append(") ");
-        if (node.jjtGetNumChildren() > 1) {
-            acceptStatement(node.jjtGetChild(1), data);
-            if (node.jjtGetNumChildren() > 2) {
-                builder.append(" else ");
-                acceptStatement(node.jjtGetChild(2), data);
-            }
+        acceptStatement(node.jjtGetChild(1), data);
+        //.. else if (...) ...
+        for(int c = 2; c <  numChildren - 1; c += 2) {
+            builder.append(" else if (");
+            accept(node.jjtGetChild(c), data);
+            builder.append(") ");
+            acceptStatement(node.jjtGetChild(c + 1), data);
+        }
+        // else... (if odd)
+        if ((numChildren & 1) == 1) {
+            builder.append(" else ");
+            acceptStatement(node.jjtGetChild(numChildren - 1), data);
         } else {
             builder.append(';');
         }
@@ -884,6 +912,14 @@ public class Debugger extends ParserVisitor implements JexlInfo.Detail {
     }
 
     @Override
+    protected Object visit(ASTNullpNode node, Object data) {
+        accept(node.jjtGetChild(0), data);
+        builder.append("??");
+        accept(node.jjtGetChild(1), data);
+        return data;
+    }
+
+    @Override
     protected Object visit(ASTTrueNode node, Object data) {
         check(node, "true", data);
         return data;
@@ -958,5 +994,29 @@ public class Debugger extends ParserVisitor implements JexlInfo.Detail {
     protected Object visit(ASTJxltLiteral node, Object data) {
         String img = node.getLiteral().replace("`", "\\`");
         return check(node, "`" + img + "`", data);
+    }
+
+    @Override
+    protected Object visit(ASTAnnotation node, Object data) {
+        int num = node.jjtGetNumChildren();
+        builder.append('@');
+        builder.append(node.getName());
+        if (num > 0) {
+            accept(node.jjtGetChild(0), data); // zut
+        }
+        return null;
+    }
+
+    @Override
+    protected Object visit(ASTAnnotatedStatement node, Object data) {
+        int num = node.jjtGetNumChildren();
+        for (int i = 0; i < num; ++i) {
+            if (i > 0) {// && child instanceof ASTBlock) {
+                builder.append(' ');
+            }
+            JexlNode child = node.jjtGetChild(i);
+            acceptStatement(child, data);
+        }
+        return data;
     }
 }

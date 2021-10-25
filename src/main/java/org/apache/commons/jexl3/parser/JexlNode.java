@@ -62,22 +62,24 @@ public abstract class JexlNode extends SimpleNode {
      * @return the info
      */
     public JexlInfo jexlInfo() {
+        JexlInfo info = null;
         JexlNode node = this;
         while (node != null) {
             if (node.jjtGetValue() instanceof JexlInfo) {
-                JexlInfo info = (JexlInfo) node.jjtGetValue();
-                if (lc >= 0) {
-                    int c = lc & 0xfff;
-                    int l = lc >> 0xc;
-                    return info.at(l, c);
-                } else {
-                    // weird though; no jjSetFirstToken(...) ever called?
-                    return info;
-                }
+                info = (JexlInfo) node.jjtGetValue();
+                break;
             }
             node = node.jjtGetParent();
         }
-        return null;
+        if (lc >= 0) {
+            int c = lc & 0xfff;
+            int l = lc >> 0xc;
+            // at least an info with line/column number
+            return info != null? info.at(l, c) : new JexlInfo(null, l, c);
+        } else {
+            // weird though; no jjSetFirstToken(...) ever called?
+            return info;
+        }
     }
 
     /**
@@ -136,17 +138,47 @@ public abstract class JexlNode extends SimpleNode {
      * @return true if node is assignable, false otherwise
      */
     public boolean isLeftValue() {
-        if (this instanceof ASTIdentifier || this instanceof ASTIdentifierAccess) {
+        JexlNode walk = this;
+        do {
+            if (walk instanceof ASTIdentifier
+                || walk instanceof ASTIdentifierAccess
+                || walk instanceof ASTArrayAccess) {
+                return true;
+            }
+            int nc = walk.jjtGetNumChildren() - 1;
+            if (nc >= 0) {
+                walk = walk.jjtGetChild(nc);
+            } else if (walk.jjtGetParent() instanceof ASTReference) {
+                return true;
+            } else {
+                return false;
+            }
+        } while (walk != null);
+        return false;
+    }
+
+    public boolean isGlobalVar() {
+        if (this instanceof ASTVar) {
+            return false;
+        }
+        if (this instanceof ASTIdentifier) {
+            return ((ASTIdentifier) this).getSymbol() < 0;
+        }
+         if (this instanceof ASTIdentifierAccess) {
             return true;
         }
         int nc = this.jjtGetNumChildren() - 1;
         if (nc >= 0) {
-            JexlNode last = this.jjtGetChild(this.jjtGetNumChildren() - 1);
-            return last.isLeftValue();
+            JexlNode first = this.jjtGetChild(0);
+            return first.isGlobalVar();
         }
-        if (jjtGetParent() instanceof ASTReference || jjtGetParent() instanceof ASTArrayAccess) {
+        if (jjtGetParent() instanceof ASTReference) {
             return true;
         }
         return false;
+    }
+
+    public boolean isLocalVar() {
+        return this instanceof ASTIdentifier && ((ASTIdentifier) this).getSymbol() >= 0;
     }
 }
