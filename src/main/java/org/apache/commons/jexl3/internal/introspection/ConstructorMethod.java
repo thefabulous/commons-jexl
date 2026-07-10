@@ -17,6 +17,7 @@
 package org.apache.commons.jexl3.internal.introspection;
 
 import java.beans.IntrospectionException;
+import java.lang.reflect.Array;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
 import org.apache.commons.jexl3.introspection.JexlMethod;
@@ -73,9 +74,52 @@ public final class ConstructorMethod implements JexlMethod {
             }
         }
         if (invoke) {
-            return ctor.newInstance(params);
+            return ctor.newInstance(handleVarArgs(params));
         }
         throw new IntrospectionException("constructor resolution error");
+    }
+
+    /**
+     * Reassembles arguments when the wrapped constructor is a vararg constructor,
+     * mirroring {@link MethodExecutor}'s handling for vararg methods. Without this,
+     * a resolved vararg constructor is invoked with the raw argument array and
+     * reflection throws {@code IllegalArgumentException: wrong number of arguments}
+     * (e.g. {@code new('org.json.JSONObject', map)} resolving to
+     * {@code JSONObject(Object, String...)}).
+     * @param actual the actual arguments being passed to the constructor
+     * @return the arguments adjusted to fit the constructor declaration
+     */
+    private Object[] handleVarArgs(Object[] actual) {
+        if (!ctor.isVarArgs()) {
+            return actual;
+        }
+        Class<?>[] formal = ctor.getParameterTypes();
+        int vastart = formal.length - 1;
+        Class<?> vaclass = formal[vastart].getComponentType();
+        int varargc = actual.length - vastart;
+        if (varargc == 1) {
+            // one value passed into the vararg slot: wrap it unless it is
+            // already an array of the expected component type
+            if (actual[vastart] != null) {
+                Class<?> aclazz = actual[vastart].getClass();
+                if (!aclazz.isArray() || !vaclass.isAssignableFrom(aclazz.getComponentType())) {
+                    Object lastActual = Array.newInstance(vaclass, 1);
+                    Array.set(lastActual, 0, actual[vastart]);
+                    actual[vastart] = lastActual;
+                }
+            }
+            // else: null is used as-is, considered as T[]
+        } else {
+            // zero or multiple values passed into the vararg slot: collect
+            // them into an array of the expected component type
+            Object varargs = Array.newInstance(vaclass, varargc);
+            System.arraycopy(actual, vastart, varargs, 0, varargc);
+            Object[] newActual = new Object[vastart + 1];
+            System.arraycopy(actual, 0, newActual, 0, vastart);
+            newActual[vastart] = varargs;
+            actual = newActual;
+        }
+        return actual;
     }
 
     @Override
@@ -92,7 +136,7 @@ public final class ConstructorMethod implements JexlMethod {
             }
             invoke &= name == null || ctorClass.getName().equals(name);
             if (invoke) {
-                return ctor.newInstance(params);
+                return ctor.newInstance(handleVarArgs(params));
             }
         } catch (InstantiationException xinstance) {
             return Uberspect.TRY_FAILED;
